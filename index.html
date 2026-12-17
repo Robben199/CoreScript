@@ -1,0 +1,2344 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoreScript IDE</title>
+<style>
+:root {
+    /* Warna sintaks: ubah di sini kalau ingin mengganti */
+    --c-text:    #e6e8ef;  /* nama variabel, nama function, simbol */
+    --c-var:     #ffd866;  /* var (kuning) */
+    --c-let:     #ff5c5c;  /* let (merah) */
+    --c-number:  #ff7a7a;  /* int & float (merah) */
+    --c-flow:    #5ab0ff;  /* if, elif, else, then (biru) */
+    --c-loop:    #ffd866;  /* forever, repeat (kuning) */
+    --c-func:    #5ab0ff;  /* func (biru) */
+    --c-builtin: #5ab0ff;  /* input, str, int, float (biru) */
+    --c-stop:    #ff9f5a;  /* stop(this loop), stop(this function), return */
+    --c-string:  #c68b59;  /* string (coklat) */
+    --c-bool:    #c792ea;  /* True, False */
+    --c-logic:   #f78fd0;  /* not, and, or, nor, xor, xnor, nand */
+    --c-fn:      #75e6ad;  /* say, newline */
+    --c-comment: #6b7385;  /* // komentar */
+}
+
+* { box-sizing: border-box; }
+
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    padding: 18px;
+    background: #101218;
+    color: #e6e8ef;
+    font-family: monospace;
+}
+
+header {
+    margin-bottom: 20px;
+    border-bottom: 1px solid #353947;
+    padding-bottom: 12px;
+}
+
+h1 { color: #75e6ad; margin-bottom: 5px; }
+.muted { color: #939aaa; font-size: 12px; }
+
+label {
+    display: block;
+    margin: 14px 0 8px;
+    color: #75e6ad;
+}
+
+.editor-wrap {
+    display: flex;
+    width: 100%;
+    min-height: 240px;
+    height: 340px;
+    overflow: hidden;
+    border: 1px solid #353947;
+    border-radius: 8px;
+    background: #191c25;
+}
+
+/* Font editor, nomor baris, dan lapisan warna harus identik
+   supaya teks transparan di textarea tepat menimpa teks berwarna. */
+#lineNumbers,
+#highlight,
+#editor {
+    font: 14px/1.7 monospace;
+    font-variant-ligatures: none;
+    letter-spacing: 0;
+    tab-size: 4;
+    -moz-tab-size: 4;
+}
+
+#lineNumbers {
+    flex: 0 0 42px;
+    margin: 0;
+    /* padding bawah ekstra: menutupi tinggi scrollbar horizontal textarea */
+    padding: 14px 9px 38px 0;
+    overflow: hidden;
+    background: #141720;
+    color: #737b8f;
+    text-align: right;
+    white-space: pre;
+    user-select: none;
+}
+
+.code-area {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+}
+
+#highlight,
+#editor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+#highlight {
+    /* padding kanan & bawah ekstra: menutupi scrollbar textarea */
+    padding: 14px 38px 38px 14px;
+    overflow: hidden;
+    color: var(--c-text);
+    pointer-events: none;
+}
+
+#editor {
+    z-index: 1;
+    display: block;
+    resize: none;
+    padding: 14px;
+    outline: none;
+    background: transparent;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: var(--c-text);
+    overflow: auto;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+#editor::selection {
+    background: rgba(117, 230, 173, 0.28);
+}
+
+.editor-wrap:focus-within {
+    border-color: #75e6ad;
+}
+
+.t-var     { color: var(--c-var); }
+.t-let     { color: var(--c-let); }
+.t-num     { color: var(--c-number); }
+.t-flow    { color: var(--c-flow); }
+.t-loop    { color: var(--c-loop); }
+.t-func    { color: var(--c-func); }
+.t-builtin { color: var(--c-builtin); }
+.t-stop    { color: var(--c-stop); }
+.t-str     { color: var(--c-string); }
+.t-bool    { color: var(--c-bool); }
+.t-logic   { color: var(--c-logic); }
+.t-fn      { color: var(--c-fn); }
+.t-cmt     { color: var(--c-comment); font-style: italic; }
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+}
+
+button {
+    margin: 12px 0;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 7px;
+    background: #24865b;
+    color: white;
+    font-weight: bold;
+    font-family: monospace;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+button:active { background: #176442; }
+
+button.secondary { background: #2e3446; }
+button.secondary:active { background: #1f2432; }
+
+button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+button:focus { outline: none; }
+
+button:focus-visible {
+    outline: 2px solid #75e6ad;
+    outline-offset: 3px;
+}
+
+.file-name {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 12px 0;
+    color: #939aaa;
+}
+
+.file-name input {
+    width: 150px;
+    padding: 9px 10px;
+    border: 1px solid #353947;
+    border-radius: 7px;
+    outline: none;
+    background: #191c25;
+    color: #e6e8ef;
+    font: 16px monospace;
+}
+
+.file-name input:focus { border-color: #75e6ad; }
+
+#output {
+    min-height: 100px;
+    padding: 14px;
+    border: 1px solid #353947;
+    border-radius: 8px;
+    background: #090b10;
+    color: #a5efbd;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#output .error { color: #ff8a8a; }
+
+.input-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    vertical-align: middle;
+}
+
+.input-row input {
+    width: 16ch;
+    max-width: 60vw;
+    padding: 4px 6px;
+    border: none;
+    border-bottom: 1px solid #75e6ad;
+    outline: none;
+    background: #131722;
+    color: #e6e8ef;
+    font: 16px monospace;
+}
+
+.input-row button {
+    margin: 0;
+    padding: 5px 12px;
+}
+
+.status {
+    color: #939aaa;
+    margin-top: 10px;
+    font-size: 12px;
+}
+</style>
+</head>
+<body>
+
+<header>
+    <h1>CoreScript</h1>
+    <div class="muted">Version 2.0 · Experimental IDE</div>
+</header>
+
+<label for="editor">SOURCE CODE</label>
+
+<div class="editor-wrap">
+    <pre id="lineNumbers" aria-hidden="true">1</pre>
+    <div class="code-area">
+        <pre id="highlight" aria-hidden="true"></pre>
+        <textarea id="editor" spellcheck="false" wrap="off"
+            autocapitalize="off" autocomplete="off"
+            autocorrect="off">say("Hello World!")</textarea>
+    </div>
+</div>
+
+<div class="toolbar">
+    <button id="run" type="button">▶ RUN</button>
+    <button id="stop" type="button" class="secondary" disabled>■ STOP</button>
+    <button id="save" type="button" class="secondary">SAVE</button>
+    <button id="open" type="button" class="secondary">OPEN</button>
+    <div class="file-name">
+        <input id="fileName" type="text" value="program"
+            spellcheck="false" autocapitalize="off" autocomplete="off"
+            aria-label="File name">
+        <span id="fileExt">.core</span>
+    </div>
+    <input id="openFile" type="file" hidden>
+</div>
+
+<label>OUTPUT</label>
+<div id="output">Output will appear here...</div>
+<div class="status" id="status">Ready.</div>
+
+<script>
+const editor = document.getElementById("editor");
+const highlight = document.getElementById("highlight");
+const lineNumbers = document.getElementById("lineNumbers");
+const output = document.getElementById("output");
+const status = document.getElementById("status");
+const runButton = document.getElementById("run");
+const stopButton = document.getElementById("stop");
+const saveButton = document.getElementById("save");
+const openButton = document.getElementById("open");
+const fileNameInput = document.getElementById("fileName");
+const openFileInput = document.getElementById("openFile");
+
+// Ekstensi file CoreScript. Ganti di sini kalau mau nama lain.
+const FILE_EXTENSION = ".core";
+document.getElementById("fileExt").textContent = FILE_EXTENSION;
+
+const DRAFT_KEY = "corescript.draft";
+const NAME_KEY = "corescript.name";
+
+/* ==========================================================
+   EDITOR: pewarnaan sintaks, nomor baris, auto-identasi
+   ========================================================== */
+
+const INDENT = "    ";
+
+function escapeHtml(text) {
+    return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+
+const WORD_CLASS = new Map([
+    ["var", "t-var"],
+    ["let", "t-let"],
+    ["if", "t-flow"], ["elif", "t-flow"],
+    ["else", "t-flow"], ["then", "t-flow"],
+    ["forever", "t-loop"], ["repeat", "t-loop"],
+    ["func", "t-func"],
+    ["input", "t-builtin"], ["str", "t-builtin"],
+    ["int", "t-builtin"], ["float", "t-builtin"],
+    ["stop", "t-stop"], ["return", "t-stop"],
+    ["True", "t-bool"], ["False", "t-bool"],
+    ["not", "t-logic"], ["and", "t-logic"], ["or", "t-logic"],
+    ["nor", "t-logic"], ["xor", "t-logic"], ["xnor", "t-logic"],
+    ["nand", "t-logic"],
+    ["say", "t-fn"], ["newline", "t-fn"]
+]);
+
+// Urutan alternatif: komentar, string, angka, stop(this ...), kata.
+// Teks di antara match (spasi, simbol) ditampilkan apa adanya.
+const TOKEN_RE =
+    /(\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(\d+(?:\.\d+)?)(?!\w)|(\bstop[ \t]*\([ \t]*this[ \t]+(?:loop|function)[ \t]*\))|([A-Za-z_]\w*)/g;
+
+function highlightCode(code) {
+    let html = "";
+    let last = 0;
+    let m;
+
+    TOKEN_RE.lastIndex = 0;
+
+    while ((m = TOKEN_RE.exec(code)) !== null) {
+        if (m.index > last) html += escapeHtml(code.slice(last, m.index));
+
+        const text = m[0];
+        let cls = "";
+
+        if (m[1] !== undefined) cls = "t-cmt";
+        else if (m[2] !== undefined) cls = "t-str";
+        else if (m[3] !== undefined) cls = "t-num";
+        else if (m[4] !== undefined) cls = "t-stop";
+        else cls = WORD_CLASS.get(text) || "";
+
+        html += cls
+            ? '<span class="' + cls + '">' + escapeHtml(text) + "</span>"
+            : escapeHtml(text);
+
+        last = m.index + text.length;
+    }
+
+    html += escapeHtml(code.slice(last));
+    return html;
+}
+
+function syncScroll() {
+    highlight.scrollTop = editor.scrollTop;
+    highlight.scrollLeft = editor.scrollLeft;
+    lineNumbers.scrollTop = editor.scrollTop;
+}
+
+// Simpan otomatis di browser sebagai cadangan (bukan pengganti SAVE).
+let autosaveTimer = null;
+
+function storeDraft() {
+    try {
+        localStorage.setItem(DRAFT_KEY, editor.value);
+        localStorage.setItem(NAME_KEY, fileNameInput.value);
+    } catch (error) {
+        // Penyimpanan browser tidak tersedia; abaikan.
+    }
+}
+
+function scheduleAutosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(storeDraft, 400);
+}
+
+function restoreDraft() {
+    try {
+        const draft = localStorage.getItem(DRAFT_KEY);
+
+        if (draft) {
+            editor.value = draft;
+            const name = localStorage.getItem(NAME_KEY);
+            if (name) fileNameInput.value = name;
+            return true;
+        }
+    } catch (error) {
+        // Penyimpanan browser tidak tersedia; abaikan.
+    }
+
+    return false;
+}
+
+function refreshEditor() {
+    const code = editor.value;
+
+    // Spasi di akhir menjaga baris kosong terakhir tetap punya tinggi.
+    highlight.innerHTML = highlightCode(code) +
+        (code.endsWith("\n") ? " " : "");
+
+    const count = code.split("\n").length;
+    lineNumbers.textContent = Array.from(
+        { length: count }, (_, i) => i + 1
+    ).join("\n");
+
+    syncScroll();
+    scheduleAutosave();
+}
+
+editor.addEventListener("input", refreshEditor);
+editor.addEventListener("scroll", syncScroll);
+fileNameInput.addEventListener("input", scheduleAutosave);
+
+const draftRestored = restoreDraft();
+refreshEditor();
+if (draftRestored) status.textContent = "Restored your last code.";
+
+// Sisipkan teks lewat execCommand supaya Undo/Redo tetap bekerja.
+let internalEdit = false;
+
+function insertText(text) {
+    const before = editor.value;
+    let ok = false;
+
+    internalEdit = true;
+    try {
+        ok = document.execCommand("insertText", false, text);
+    } catch (error) {
+        ok = false;
+    }
+
+    if (!ok || editor.value === before) {
+        editor.setRangeText(
+            text, editor.selectionStart, editor.selectionEnd, "end"
+        );
+        refreshEditor();
+    }
+    internalEdit = false;
+}
+
+function getLineStart(text, pos) {
+    return pos === 0 ? 0 : text.lastIndexOf("\n", pos - 1) + 1;
+}
+
+// Enter: pertahankan identasi baris ini, tambah satu level setelah "{".
+function handleEnter() {
+    const text = editor.value;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+
+    const lineStart = getLineStart(text, start);
+    const before = text.slice(lineStart, start);
+    const leading = before.match(/^[ \t]*/)[0];
+
+    let lineEnd = text.indexOf("\n", end);
+    if (lineEnd === -1) lineEnd = text.length;
+    const restOfLine = text.slice(end, lineEnd);
+
+    const opensBlock = stripComment(before).trimEnd().endsWith("{");
+
+    if (opensBlock && /^\s*\}/.test(restOfLine)) {
+        // Kursor di antara { dan }: buka baris tengah, } tetap di bawah.
+        insertText("\n" + leading + INDENT + "\n" + leading);
+        const caret = start + 1 + leading.length + INDENT.length;
+        editor.setSelectionRange(caret, caret);
+    } else {
+        insertText("\n" + leading + (opensBlock ? INDENT : ""));
+    }
+
+    return true;
+}
+
+// Mengetik "}" di baris yang baru berisi spasi: mundurkan satu level.
+function handleCloseBrace() {
+    const text = editor.value;
+    const start = editor.selectionStart;
+
+    if (start !== editor.selectionEnd) return false;
+
+    const before = text.slice(getLineStart(text, start), start);
+    if (!/^[ \t]+$/.test(before)) return false;
+
+    const m = before.match(/( {1,4}|\t)$/);
+    if (!m) return false;
+
+    editor.setSelectionRange(start - m[0].length, start);
+    insertText("}");
+    return true;
+}
+
+// Tab / Shift+Tab, termasuk untuk beberapa baris sekaligus.
+function indentSelection(outdent) {
+    const text = editor.value;
+    const selStart = editor.selectionStart;
+    const selEnd = editor.selectionEnd;
+
+    if (!outdent && selStart === selEnd) {
+        const column = selStart - getLineStart(text, selStart);
+        insertText(" ".repeat(4 - (column % 4)));
+        return;
+    }
+
+    const lineStart = getLineStart(text, selStart);
+    let blockEnd = selEnd;
+    if (selEnd > selStart && text[selEnd - 1] === "\n") blockEnd = selEnd - 1;
+
+    let lineEnd = text.indexOf("\n", blockEnd);
+    if (lineEnd === -1) lineEnd = text.length;
+
+    const lines = text.slice(lineStart, lineEnd).split("\n");
+    let firstDelta = 0;
+    let totalDelta = 0;
+
+    const changed = lines.map((line, index) => {
+        let delta = 0;
+        let result = line;
+
+        if (outdent) {
+            const m = line.match(/^(?: {1,4}|\t)/);
+            if (m) {
+                delta = -m[0].length;
+                result = line.slice(m[0].length);
+            }
+        } else if (line !== "") {
+            delta = INDENT.length;
+            result = INDENT + line;
+        }
+
+        if (index === 0) firstDelta = delta;
+        totalDelta += delta;
+        return result;
+    });
+
+    editor.setSelectionRange(lineStart, lineEnd);
+    insertText(changed.join("\n"));
+
+    editor.setSelectionRange(
+        Math.max(lineStart, selStart + firstDelta),
+        selEnd + totalDelta
+    );
+}
+
+let tabEscape = false;
+const hasBeforeInput = "onbeforeinput" in editor;
+
+// Enter dan "}" lewat beforeinput: lebih andal di keyboard layar (Android/iOS).
+editor.addEventListener("beforeinput", (e) => {
+    if (internalEdit || e.isComposing || !e.cancelable) return;
+
+    if (e.inputType === "insertLineBreak" ||
+        e.inputType === "insertParagraph") {
+        if (handleEnter()) e.preventDefault();
+    } else if (e.inputType === "insertText" && e.data === "}") {
+        if (handleCloseBrace()) e.preventDefault();
+    }
+});
+
+editor.addEventListener("keydown", (e) => {
+    if (e.key === "Shift" || e.key === "Control" ||
+        e.key === "Alt" || e.key === "Meta") return;
+
+    // Ctrl/Cmd + Enter = Run
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        runCoreScript();
+        return;
+    }
+
+    // Esc lalu Tab = pindah fokus keluar dari editor (aksesibilitas keyboard).
+    if (e.key === "Escape") {
+        tabEscape = true;
+        return;
+    }
+
+    if (e.key === "Tab") {
+        if (tabEscape || e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        indentSelection(e.shiftKey);
+        return;
+    }
+
+    tabEscape = false;
+
+    // Cadangan untuk browser lama yang belum mendukung beforeinput.
+    if (!hasBeforeInput && !e.isComposing &&
+        !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            handleEnter();
+        } else if (e.key === "}") {
+            if (handleCloseBrace()) e.preventDefault();
+        }
+    }
+});
+
+editor.addEventListener("blur", () => { tabEscape = false; });
+
+/* ==========================================================
+   SIMPAN & BUKA FILE
+   ========================================================== */
+
+function cleanFileName(raw) {
+    let name = String(raw)
+        .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_")
+        .trim();
+
+    if (name.toLowerCase().endsWith(FILE_EXTENSION)) {
+        name = name.slice(0, -FILE_EXTENSION.length);
+    }
+
+    name = name.replace(/^\.+/, "").trim();
+    return name || "program";
+}
+
+function saveFile() {
+    const name = cleanFileName(fileNameInput.value) + FILE_EXTENSION;
+
+    // octet-stream: mencegah browser menambah ".txt" pada ekstensi sendiri.
+    const blob = new Blob([editor.value], {
+        type: "application/octet-stream"
+    });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status.textContent = "Saved as " + name;
+}
+
+function openFile(file) {
+    if (!file) return;
+
+    if (file.size > 1000000) {
+        status.textContent = "File is too large (limit 1 MB).";
+        return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+        const text = String(reader.result);
+
+        if (text.includes("\u0000")) {
+            status.textContent = "That is not a text file.";
+            return;
+        }
+
+        editor.value = text.replace(/\r\n?/g, "\n");
+        editor.scrollTop = 0;
+        editor.scrollLeft = 0;
+        fileNameInput.value = cleanFileName(file.name.replace(/\.[^.]*$/, ""));
+        refreshEditor();
+        status.textContent = "Opened " + file.name;
+    };
+
+    reader.onerror = () => {
+        status.textContent = "Could not read that file.";
+    };
+
+    reader.readAsText(file);
+}
+
+saveButton.addEventListener("click", saveFile);
+openButton.addEventListener("click", () => openFileInput.click());
+openFileInput.addEventListener("change", () => {
+    openFile(openFileInput.files[0]);
+    openFileInput.value = "";
+});
+
+/* ==========================================================
+   BAHASA: tipe data, tokenizer, parser ekspresi
+   ========================================================== */
+
+class CoreScriptError extends Error {
+    constructor(message, line) {
+        super(message);
+        this.line = line;
+    }
+}
+
+class StopRequested extends Error {
+    constructor() {
+        super("Stopped by user");
+    }
+}
+
+// Hapus komentar //, tetapi jangan sentuh // di dalam string.
+function stripComment(source) {
+    let quote = null;
+    let escaped = false;
+
+    for (let i = 0; i < source.length; i++) {
+        const char = source[i];
+
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+
+        if (char === "\\" && quote) {
+            escaped = true;
+            continue;
+        }
+
+        if (quote) {
+            if (char === quote) quote = null;
+            continue;
+        }
+
+        if (char === '"' || char === "'") {
+            quote = char;
+            continue;
+        }
+
+        if (char === "/" && source[i + 1] === "/") {
+            return source.slice(0, i);
+        }
+    }
+
+    return source;
+}
+
+const BUILTINS = new Set(["input", "str", "int", "float"]);
+
+const RESERVED_WORDS = new Set([
+    "var", "let", "if", "elif", "else", "then",
+    "and", "or", "not", "nor", "xor", "xnor", "nand",
+    "True", "False",
+    "forever", "repeat", "func", "return", "stop",
+    "say", "newline",
+    ...BUILTINS
+]);
+
+const WORD_OPERATORS = new Set([
+    "and", "or", "not", "nor", "xor", "xnor", "nand"
+]);
+
+const COMPARISON_OPERATORS = new Set([
+    "==", "!=", "<", ">", "<=", ">="
+]);
+
+const MAX_OUTPUT = 500000;
+const MAX_CALL_DEPTH = 200;
+const STEPS_PER_YIELD = 2000;
+
+// Nilai selalu berbentuk { type, value }.
+// type: "int" | "float" | "string" | "bool"
+const makeInt    = (value) => ({ type: "int", value });
+const makeFloat  = (value) => ({ type: "float", value });
+const makeString = (value) => ({ type: "string", value });
+const makeBool   = (value) => ({ type: "bool", value });
+
+const isNumeric = (v) => v.type === "int" || v.type === "float";
+
+function typeName(v) {
+    return v.type === "bool" ? "boolean" : v.type;
+}
+
+function formatFloat(n) {
+    let text = String(Number(n.toPrecision(15)));
+    if (!/[.e]/i.test(text)) text += ".0";
+    return text;
+}
+
+function formatValue(v) {
+    switch (v.type) {
+        case "float":  return formatFloat(v.value);
+        case "bool":   return v.value ? "True" : "False";
+        default:       return String(v.value);
+    }
+}
+
+function tokenize(source) {
+    const tokens = [];
+    let i = 0;
+
+    while (i < source.length) {
+        const char = source[i];
+
+        if (/\s/.test(char)) {
+            i++;
+            continue;
+        }
+
+        // String: "..." atau '...'
+        if (char === '"' || char === "'") {
+            let text = "";
+            let closed = false;
+            let j = i + 1;
+
+            while (j < source.length) {
+                const c = source[j];
+
+                if (c === "\\") {
+                    const next = source[j + 1];
+                    if (next === undefined) break;
+
+                    if (next === "n") text += "\n";
+                    else if (next === "t") text += "\t";
+                    else if (next === "\\" || next === '"' || next === "'") {
+                        text += next;
+                    } else {
+                        text += "\\" + next;
+                    }
+
+                    j += 2;
+                    continue;
+                }
+
+                if (c === char) {
+                    closed = true;
+                    break;
+                }
+
+                text += c;
+                j++;
+            }
+
+            if (!closed) throw new CoreScriptError("Unclosed string");
+
+            tokens.push({ type: "string", value: text });
+            i = j + 1;
+            continue;
+        }
+
+        // Angka: int (42) atau float (3.14)
+        if (/\d/.test(char)) {
+            const re = /\d+(?:\.\d+)?/y;
+            re.lastIndex = i;
+            const text = re.exec(source)[0];
+
+            if (/[A-Za-z_]/.test(source[i + text.length] || "")) {
+                throw new CoreScriptError(
+                    "Invalid number: " + text + source[i + text.length]
+                );
+            }
+
+            if (text.includes(".")) {
+                tokens.push({ type: "number", kind: "float", value: Number(text) });
+            } else {
+                const value = Number(text);
+                if (!Number.isSafeInteger(value)) {
+                    throw new CoreScriptError("Integer is too large: " + text);
+                }
+                tokens.push({ type: "number", kind: "int", value });
+            }
+
+            i += text.length;
+            continue;
+        }
+
+        // Kata: variabel, nama function, True/False, operator logika
+        if (/[A-Za-z_]/.test(char)) {
+            const re = /[A-Za-z_]\w*/y;
+            re.lastIndex = i;
+            const word = re.exec(source)[0];
+
+            if (word === "True" || word === "False") {
+                tokens.push({ type: "bool", value: word === "True" });
+            } else if (WORD_OPERATORS.has(word)) {
+                tokens.push({ type: "op", value: word });
+            } else {
+                tokens.push({ type: "ident", value: word });
+            }
+
+            i += word.length;
+            continue;
+        }
+
+        // Simbol
+        const two = source.slice(i, i + 2);
+
+        if (["**", "==", "!=", "<=", ">="].includes(two)) {
+            tokens.push({ type: "op", value: two });
+            i += 2;
+            continue;
+        }
+
+        if ("+-*/<>(),".includes(char)) {
+            tokens.push({ type: "op", value: char });
+            i++;
+            continue;
+        }
+
+        if (char === "=") {
+            throw new CoreScriptError(
+                "Unexpected '='. Use == to compare values"
+            );
+        }
+
+        throw new CoreScriptError("Unexpected character: " + char);
+    }
+
+    return tokens;
+}
+
+function describeToken(token) {
+    if (token.type === "string") return JSON.stringify(token.value);
+    if (token.type === "bool") return token.value ? "True" : "False";
+    return String(token.value);
+}
+
+/*
+ Parser ekspresi: membangun pohon (AST). Urutan operator, dari yang
+ paling longgar ke paling kuat:
+   or, nor
+   xor, xnor
+   and, nand
+   not
+   ==  !=  <  >  <=  >=
+   +  -
+   *  /
+   - (unary), + (unary)
+   **  (asosiatif kanan)
+ Node: lit, var, unary, not, binary, call.
+ mode "single": satu ekspresi. mode "list": daftar ekspresi dipisah koma.
+*/
+function parseExpressionSource(source, mode) {
+    const tokens = tokenize(source);
+    let pos = 0;
+
+    function atOp(...values) {
+        const token = tokens[pos];
+        return token !== undefined &&
+            token.type === "op" &&
+            values.includes(token.value);
+    }
+
+    function parseOr() {
+        let left = parseXor();
+
+        while (atOp("or", "nor")) {
+            const op = tokens[pos++].value;
+            left = { k: "binary", op, left, right: parseXor() };
+        }
+
+        return left;
+    }
+
+    function parseXor() {
+        let left = parseAnd();
+
+        while (atOp("xor", "xnor")) {
+            const op = tokens[pos++].value;
+            left = { k: "binary", op, left, right: parseAnd() };
+        }
+
+        return left;
+    }
+
+    function parseAnd() {
+        let left = parseNot();
+
+        while (atOp("and", "nand")) {
+            const op = tokens[pos++].value;
+            left = { k: "binary", op, left, right: parseNot() };
+        }
+
+        return left;
+    }
+
+    function parseNot() {
+        if (atOp("not")) {
+            pos++;
+            return { k: "not", operand: parseNot() };
+        }
+
+        return parseComparison();
+    }
+
+    function parseComparison() {
+        let left = parseAdditive();
+
+        while (atOp(...COMPARISON_OPERATORS)) {
+            const op = tokens[pos++].value;
+            left = { k: "binary", op, left, right: parseAdditive() };
+        }
+
+        return left;
+    }
+
+    function parseAdditive() {
+        let left = parseMultiplicative();
+
+        while (atOp("+", "-")) {
+            const op = tokens[pos++].value;
+            left = { k: "binary", op, left, right: parseMultiplicative() };
+        }
+
+        return left;
+    }
+
+    function parseMultiplicative() {
+        let left = parseUnary();
+
+        while (atOp("*", "/")) {
+            const op = tokens[pos++].value;
+            left = { k: "binary", op, left, right: parseUnary() };
+        }
+
+        return left;
+    }
+
+    function parseUnary() {
+        if (atOp("-", "+")) {
+            const op = tokens[pos++].value;
+            return { k: "unary", op, operand: parseUnary() };
+        }
+
+        return parsePower();
+    }
+
+    function parsePower() {
+        const base = parsePrimary();
+
+        if (atOp("**")) {
+            pos++;
+            // Eksponen boleh negatif (2 ** -1) dan asosiatif kanan.
+            return { k: "binary", op: "**", left: base, right: parseUnary() };
+        }
+
+        return base;
+    }
+
+    function parsePrimary() {
+        const token = tokens[pos];
+
+        if (token === undefined) {
+            throw new CoreScriptError("Unexpected end of expression");
+        }
+
+        pos++;
+
+        switch (token.type) {
+            case "number":
+                return {
+                    k: "lit",
+                    value: token.kind === "int"
+                        ? makeInt(token.value)
+                        : makeFloat(token.value)
+                };
+            case "string":
+                return { k: "lit", value: makeString(token.value) };
+            case "bool":
+                return { k: "lit", value: makeBool(token.value) };
+            case "ident":
+                if (atOp("(")) {
+                    pos++;
+                    const args = [];
+
+                    if (!atOp(")")) {
+                        args.push(parseOr());
+                        while (atOp(",")) {
+                            pos++;
+                            args.push(parseOr());
+                        }
+                    }
+
+                    if (!atOp(")")) {
+                        throw new CoreScriptError("Missing closing )");
+                    }
+
+                    pos++;
+                    return { k: "call", name: token.value, args };
+                }
+
+                return { k: "var", name: token.value };
+            case "op":
+                if (token.value === "(") {
+                    const inner = parseOr();
+                    if (!atOp(")")) {
+                        throw new CoreScriptError("Missing closing )");
+                    }
+                    pos++;
+                    return inner;
+                }
+                break;
+        }
+
+        throw new CoreScriptError("Unexpected " + describeToken(token));
+    }
+
+    if (mode === "list") {
+        const list = [];
+        if (tokens.length === 0) return list;
+
+        list.push(parseOr());
+        while (atOp(",")) {
+            pos++;
+            list.push(parseOr());
+        }
+
+        if (pos < tokens.length) {
+            throw new CoreScriptError("Unexpected " + describeToken(tokens[pos]));
+        }
+
+        return list;
+    }
+
+    if (tokens.length === 0) throw new CoreScriptError("Missing value");
+
+    const tree = parseOr();
+
+    if (pos < tokens.length) {
+        throw new CoreScriptError("Unexpected " + describeToken(tokens[pos]));
+    }
+
+    return tree;
+}
+
+/* ==========================================================
+   BAHASA: operasi nilai
+   ========================================================== */
+
+function requireBool(value, operator) {
+    if (value.type !== "bool") {
+        throw new CoreScriptError(
+            '"' + operator + '" needs True or False, but got ' +
+            typeName(value)
+        );
+    }
+}
+
+function valuesEqual(a, b) {
+    if (isNumeric(a) && isNumeric(b)) return a.value === b.value;
+    return a.type === b.type && a.value === b.value;
+}
+
+function compareValues(a, operator, b) {
+    if (operator === "==") return valuesEqual(a, b);
+    if (operator === "!=") return !valuesEqual(a, b);
+
+    const bothNumbers = isNumeric(a) && isNumeric(b);
+    const bothStrings = a.type === "string" && b.type === "string";
+
+    if (!bothNumbers && !bothStrings) {
+        throw new CoreScriptError(
+            "Cannot compare " + typeName(a) + " with " + typeName(b) +
+            " using " + operator
+        );
+    }
+
+    switch (operator) {
+        case "<":  return a.value < b.value;
+        case ">":  return a.value > b.value;
+        case "<=": return a.value <= b.value;
+        default:   return a.value >= b.value;
+    }
+}
+
+// + - * / ** dengan aturan tipe:
+//   int (+ - *) int  -> int      /  -> selalu float
+//   ada float        -> float    ** negatif -> float
+//   string + string  -> string
+function arithmetic(operator, a, b) {
+    if (operator === "+" && a.type === "string" && b.type === "string") {
+        return makeString(a.value + b.value);
+    }
+
+    if (!isNumeric(a) || !isNumeric(b)) {
+        throw new CoreScriptError(
+            "Cannot use " + operator + " with " + typeName(a) +
+            " and " + typeName(b)
+        );
+    }
+
+    const x = a.value;
+    const y = b.value;
+    let asFloat = a.type === "float" || b.type === "float";
+    let value;
+
+    switch (operator) {
+        case "+": value = x + y; break;
+        case "-": value = x - y; break;
+        case "*": value = x * y; break;
+        case "/":
+            if (y === 0) throw new CoreScriptError("Division by zero");
+            value = x / y;
+            asFloat = true;
+            break;
+        case "**":
+            if (x === 0 && y < 0) {
+                throw new CoreScriptError("Division by zero");
+            }
+            value = Math.pow(x, y);
+            if (y < 0) asFloat = true;
+            break;
+        default:
+            throw new CoreScriptError("Unknown operator: " + operator);
+    }
+
+    if (!Number.isFinite(value)) {
+        throw new CoreScriptError(
+            Number.isNaN(value)
+                ? "Result is not a real number"
+                : "Number is too large"
+        );
+    }
+
+    if (asFloat) return makeFloat(value);
+
+    if (!Number.isSafeInteger(value)) {
+        throw new CoreScriptError("Integer is too large");
+    }
+
+    return makeInt(value);
+}
+
+function applyUnary(operator, operand) {
+    if (!isNumeric(operand)) {
+        throw new CoreScriptError(
+            "Cannot use " + operator + " with " + typeName(operand)
+        );
+    }
+
+    if (operator === "+") return operand;
+
+    const negated = 0 - operand.value;
+    return operand.type === "int" ? makeInt(negated) : makeFloat(negated);
+}
+
+function applyBinary(operator, a, b) {
+    switch (operator) {
+        case "or": case "nor":
+        case "xor": case "xnor":
+        case "and": case "nand": {
+            requireBool(a, operator);
+            requireBool(b, operator);
+
+            switch (operator) {
+                case "or":   return makeBool(a.value || b.value);
+                case "nor":  return makeBool(!(a.value || b.value));
+                case "xor":  return makeBool(a.value !== b.value);
+                case "xnor": return makeBool(a.value === b.value);
+                case "and":  return makeBool(a.value && b.value);
+                default:     return makeBool(!(a.value && b.value));
+            }
+        }
+        case "==": case "!=": case "<": case ">": case "<=": case ">=":
+            return makeBool(compareValues(a, operator, b));
+        default:
+            return arithmetic(operator, a, b);
+    }
+}
+
+function toInt(v) {
+    if (v.type === "int") return v;
+
+    if (v.type === "float") {
+        const n = Math.trunc(v.value);
+        if (!Number.isSafeInteger(n)) {
+            throw new CoreScriptError("Integer is too large");
+        }
+        return makeInt(n + 0);
+    }
+
+    if (v.type === "string") {
+        const text = v.value.trim();
+
+        if (/^[+-]?\d+$/.test(text)) {
+            const n = Number(text);
+            if (!Number.isSafeInteger(n)) {
+                throw new CoreScriptError("Integer is too large");
+            }
+            return makeInt(n + 0);
+        }
+
+        throw new CoreScriptError(
+            "Cannot convert " + JSON.stringify(v.value) + " to int"
+        );
+    }
+
+    throw new CoreScriptError("Cannot convert " + typeName(v) + " to int");
+}
+
+function toFloat(v) {
+    if (v.type === "float") return v;
+    if (v.type === "int") return makeFloat(v.value);
+
+    if (v.type === "string") {
+        const text = v.value.trim();
+
+        if (/^[+-]?\d+(?:\.\d+)?$/.test(text)) {
+            return makeFloat(Number(text) + 0);
+        }
+
+        throw new CoreScriptError(
+            "Cannot convert " + JSON.stringify(v.value) + " to float"
+        );
+    }
+
+    throw new CoreScriptError("Cannot convert " + typeName(v) + " to float");
+}
+
+/* ==========================================================
+   BAHASA: parser program (baris -> pohon blok)
+   ========================================================== */
+
+function checkName(name, line, what) {
+    if (RESERVED_WORDS.has(name)) {
+        throw new CoreScriptError(
+            '"' + name + '" is a reserved word and cannot be ' +
+            (what || "a variable name"),
+            line
+        );
+    }
+}
+
+function parseProgram(lines) {
+    const functions = new Map();
+    let pos = 0;
+
+    const RE_IF          = /^if\s*\[([\s\S]+)\]\s*then\s*\{$/;
+    const RE_ELIF_LINE   = /^elif\s*\[([\s\S]+)\]\s*then\s*\{$/;
+    const RE_ELSE_LINE   = /^else\s*\{$/;
+    const RE_CLOSE_ELIF  = /^\}\s*elif\s*\[([\s\S]+)\]\s*then\s*\{$/;
+    const RE_CLOSE_ELSE  = /^\}\s*else\s*\{$/;
+    const RE_FOREVER_IF  = /^forever\s*if\s*\[([\s\S]+)\]\s*then\s*\{$/;
+    const RE_FOREVER     = /^forever\s*\{$/;
+    const RE_REPEAT      = /^repeat\s*\((.+)\)\s*\{$/;
+    const RE_FUNC        = /^func\s+([A-Za-z_]\w*)\s*\(([^()]*)\)\s*\{$/;
+
+    function fail(message, line) {
+        return new CoreScriptError(message, line);
+    }
+
+    function exprAt(source, line, mode) {
+        try {
+            return parseExpressionSource(source, mode || "single");
+        } catch (error) {
+            if (error instanceof CoreScriptError && error.line === undefined) {
+                error.line = line;
+            }
+            throw error;
+        }
+    }
+
+    // ctx: { top, inLoop, inFunc }.
+    // openLine === null berarti blok paling luar (program).
+    function parseBlock(ctx, openLine) {
+        const body = [];
+
+        while (pos < lines.length) {
+            const line = lines[pos].trim();
+            const lineNo = pos + 1;
+
+            if (line === "") {
+                pos++;
+                continue;
+            }
+
+            // Penutup blok: }  atau  } elif [...] then {  atau  } else {
+            if (line === "}") {
+                if (openLine === null) throw fail("Unexpected }", lineNo);
+                pos++;
+                return { body, closer: { kind: "close", line: lineNo } };
+            }
+
+            let m = line.match(RE_CLOSE_ELIF);
+            if (m) {
+                if (openLine === null) throw fail("Unexpected elif", lineNo);
+                pos++;
+                return {
+                    body,
+                    closer: { kind: "elif", cond: m[1], line: lineNo }
+                };
+            }
+
+            if (RE_CLOSE_ELSE.test(line)) {
+                if (openLine === null) throw fail("Unexpected else", lineNo);
+                pos++;
+                return { body, closer: { kind: "else", line: lineNo } };
+            }
+
+            // elif / else yang tidak menempel pada sebuah if.
+            m = line.match(/^(elif|else)\b/);
+            if (m) {
+                throw fail(
+                    '"' + m[1] + '" without a matching if', lineNo
+                );
+            }
+
+            // if [kondisi] then {
+            m = line.match(RE_IF);
+            if (m) {
+                pos++;
+                body.push(parseIfChain(m[1], lineNo, ctx));
+                continue;
+            }
+
+            // forever if [kondisi] then {
+            m = line.match(RE_FOREVER_IF);
+            if (m) {
+                pos++;
+                const cond = exprAt(m[1], lineNo);
+                body.push({
+                    type: "foreverIf",
+                    cond,
+                    body: parseLoopBody(ctx, lineNo),
+                    line: lineNo
+                });
+                continue;
+            }
+
+            // forever {
+            if (RE_FOREVER.test(line)) {
+                pos++;
+                body.push({
+                    type: "forever",
+                    body: parseLoopBody(ctx, lineNo),
+                    line: lineNo
+                });
+                continue;
+            }
+
+            if (/^forever\b/.test(line)) {
+                throw fail(
+                    'forever must be followed by { or by "if [condition] then {"',
+                    lineNo
+                );
+            }
+
+            // repeat (jumlah) {
+            m = line.match(RE_REPEAT);
+            if (m) {
+                pos++;
+                const count = exprAt(m[1], lineNo);
+                body.push({
+                    type: "repeat",
+                    count,
+                    body: parseLoopBody(ctx, lineNo),
+                    line: lineNo
+                });
+                continue;
+            }
+
+            if (/^repeat\b/.test(line)) {
+                throw fail(
+                    "repeat needs a count in parentheses, like: repeat (5) {",
+                    lineNo
+                );
+            }
+
+            // func nama(parameter) {
+            m = line.match(RE_FUNC);
+            if (m) {
+                if (!ctx.top) {
+                    throw fail(
+                        "func can only be declared at the top level of the program",
+                        lineNo
+                    );
+                }
+
+                const name = m[1];
+                checkName(name, lineNo, "a function name");
+
+                if (functions.has(name)) {
+                    throw fail("Function already defined: " + name, lineNo);
+                }
+
+                const params = m[2].trim() === ""
+                    ? []
+                    : m[2].split(",").map((p) => p.trim());
+
+                params.forEach((param, index) => {
+                    if (!/^[A-Za-z_]\w*$/.test(param)) {
+                        throw fail("Invalid parameter name: " + param, lineNo);
+                    }
+
+                    checkName(param, lineNo, "a parameter name");
+
+                    if (params.indexOf(param) !== index) {
+                        throw fail("Duplicate parameter: " + param, lineNo);
+                    }
+                });
+
+                pos++;
+
+                const node = {
+                    type: "func",
+                    name,
+                    params,
+                    body: null,
+                    line: lineNo
+                };
+
+                functions.set(name, node);
+
+                const res = parseBlock(
+                    { top: false, inLoop: false, inFunc: true },
+                    lineNo
+                );
+
+                if (res.closer.kind !== "close") {
+                    throw fail(
+                        "Unexpected " + res.closer.kind +
+                        " (only an if block can have elif or else)",
+                        res.closer.line
+                    );
+                }
+
+                node.body = res.body;
+                body.push(node);
+                continue;
+            }
+
+            if (/^func\b/.test(line)) {
+                throw fail(
+                    "func needs a name and parentheses, like: func add(a, b) {",
+                    lineNo
+                );
+            }
+
+            // var let nama [= ekspresi]
+            m = line.match(/^var\s+let\s+([A-Za-z_]\w*)(?:\s*=\s*(.+))?$/);
+            if (m) {
+                checkName(m[1], lineNo);
+
+                body.push({
+                    type: "declare",
+                    name: m[1],
+                    expr: m[2] === undefined ? null : exprAt(m[2], lineNo),
+                    line: lineNo
+                });
+
+                pos++;
+                continue;
+            }
+
+            // var nama = / += / -= / *= / /= / **= ekspresi
+            m = line.match(
+                /^var\s+([A-Za-z_]\w*)\s*(\*\*=|\*=|\/=|\+=|-=|=)\s*(.+)$/
+            );
+            if (m) {
+                body.push({
+                    type: "assign",
+                    name: m[1],
+                    op: m[2],
+                    expr: exprAt(m[3], lineNo),
+                    line: lineNo
+                });
+
+                pos++;
+                continue;
+            }
+
+            // say(nilai1, nilai2, ...)
+            m = line.match(/^say\((.*)\)$/);
+            if (m) {
+                const args = exprAt(m[1], lineNo, "list");
+
+                if (args.length === 0) {
+                    throw fail("say() needs at least one value", lineNo);
+                }
+
+                body.push({ type: "say", args, line: lineNo });
+                pos++;
+                continue;
+            }
+
+            // newline atau newline(angka)
+            m = line.match(/^newline(?:\((\d*)\))?$/);
+            if (m) {
+                const count =
+                    m[1] === undefined || m[1] === "" ? 1 : Number(m[1]);
+
+                if (!Number.isInteger(count) || count < 0 || count > 100) {
+                    throw fail("Invalid newline count", lineNo);
+                }
+
+                body.push({ type: "newline", count, line: lineNo });
+                pos++;
+                continue;
+            }
+
+            // stop(this loop) / stop(this function)
+            m = line.match(/^stop\s*\(\s*this\s+(loop|function)\s*\)$/);
+            if (m) {
+                if (m[1] === "loop" && !ctx.inLoop) {
+                    throw fail(
+                        "stop(this loop) can only be used inside a loop",
+                        lineNo
+                    );
+                }
+
+                if (m[1] === "function" && !ctx.inFunc) {
+                    throw fail(
+                        "stop(this function) can only be used inside a function",
+                        lineNo
+                    );
+                }
+
+                body.push({ type: "stop", target: m[1], line: lineNo });
+                pos++;
+                continue;
+            }
+
+            if (/^stop\b/.test(line)) {
+                throw fail(
+                    "Use stop(this loop) or stop(this function)", lineNo
+                );
+            }
+
+            // return [nilai]
+            m = line.match(/^return(?=[\s(]|$)\s*(.*)$/);
+            if (m) {
+                if (!ctx.inFunc) {
+                    throw fail(
+                        "return can only be used inside a function", lineNo
+                    );
+                }
+
+                body.push({
+                    type: "return",
+                    expr: m[1].trim() === "" ? null : exprAt(m[1], lineNo),
+                    line: lineNo
+                });
+
+                pos++;
+                continue;
+            }
+
+            // Pemanggilan function sebagai pernyataan: nama(argumen)
+            m = line.match(/^([A-Za-z_]\w*)\s*\(.*\)$/);
+            if (m && (!RESERVED_WORDS.has(m[1]) || BUILTINS.has(m[1]))) {
+                const tree = exprAt(line, lineNo);
+
+                if (tree.k !== "call") {
+                    throw fail("Syntax error: " + line, lineNo);
+                }
+
+                body.push({ type: "call", expr: tree, line: lineNo });
+                pos++;
+                continue;
+            }
+
+            throw fail("Syntax error: " + line, lineNo);
+        }
+
+        if (openLine !== null) {
+            throw fail("Unclosed block (missing })", openLine);
+        }
+
+        return { body };
+    }
+
+    function parseLoopBody(ctx, openLine) {
+        const res = parseBlock(
+            { top: false, inLoop: true, inFunc: ctx.inFunc },
+            openLine
+        );
+
+        if (res.closer.kind !== "close") {
+            throw fail(
+                "Unexpected " + res.closer.kind +
+                " (only an if block can have elif or else)",
+                res.closer.line
+            );
+        }
+
+        return res.body;
+    }
+
+    function parseIfChain(firstCond, firstLine, ctx) {
+        const inner = { top: false, inLoop: ctx.inLoop, inFunc: ctx.inFunc };
+        const branches = [];
+        let cond = firstCond;
+        let branchLine = firstLine;
+
+        function parseElse(elseLine) {
+            const res = parseBlock(inner, elseLine);
+
+            if (res.closer.kind !== "close") {
+                throw fail(
+                    "else must be the last branch", res.closer.line
+                );
+            }
+
+            branches.push({ cond: null, body: res.body, line: elseLine });
+        }
+
+        for (;;) {
+            const res = parseBlock(inner, branchLine);
+
+            branches.push({
+                cond: exprAt(cond, branchLine),
+                body: res.body,
+                line: branchLine
+            });
+
+            const closer = res.closer;
+
+            if (closer.kind === "elif") {
+                cond = closer.cond;
+                branchLine = closer.line;
+                continue;
+            }
+
+            if (closer.kind === "else") {
+                parseElse(closer.line);
+                break;
+            }
+
+            // "}" biasa: lihat apakah elif / else menyusul di baris sendiri.
+            let p = pos;
+            while (p < lines.length && lines[p].trim() === "") p++;
+
+            const next = p < lines.length ? lines[p].trim() : "";
+            const elifMatch = next.match(RE_ELIF_LINE);
+
+            if (elifMatch) {
+                pos = p + 1;
+                cond = elifMatch[1];
+                branchLine = p + 1;
+                continue;
+            }
+
+            if (RE_ELSE_LINE.test(next)) {
+                pos = p + 1;
+                parseElse(p + 1);
+            }
+
+            break;
+        }
+
+        return { type: "if", branches, line: firstLine };
+    }
+
+    const program = parseBlock(
+        { top: true, inLoop: false, inFunc: false },
+        null
+    );
+
+    return { body: program.body, functions };
+}
+
+/* ==========================================================
+   MENJALANKAN PROGRAM
+   ========================================================== */
+
+let running = false;
+let stopRequested = false;
+let cancelInput = null;
+
+function setRunningUI(on) {
+    runButton.disabled = on;
+    stopButton.disabled = !on;
+}
+
+function stopProgram() {
+    if (!running) return;
+    stopRequested = true;
+    if (cancelInput) cancelInput();
+}
+
+// Tampilkan kotak ketik di area OUTPUT dan tunggu jawabannya.
+function readLine() {
+    return new Promise((resolve, reject) => {
+        const row = document.createElement("span");
+        row.className = "input-row";
+
+        const field = document.createElement("input");
+        field.type = "text";
+        field.autocomplete = "off";
+        field.setAttribute("autocapitalize", "off");
+        field.setAttribute("autocorrect", "off");
+        field.spellcheck = false;
+        field.setAttribute("aria-label", "Program input");
+
+        const ok = document.createElement("button");
+        ok.type = "button";
+        ok.className = "secondary";
+        ok.textContent = "OK";
+
+        function submit() {
+            const text = field.value;
+            row.remove();
+            cancelInput = null;
+            resolve(text);
+        }
+
+        ok.addEventListener("click", submit);
+        field.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.isComposing) {
+                e.preventDefault();
+                submit();
+            }
+        });
+
+        cancelInput = () => {
+            row.remove();
+            cancelInput = null;
+            reject(new StopRequested());
+        };
+
+        row.append(field, ok);
+        output.append(row);
+        status.textContent = "Waiting for input...";
+        field.focus();
+    });
+}
+
+function describeError(error) {
+    let text = (error.line ? "Line " + error.line + ": " : "") + error.message;
+
+    if (error.trace) {
+        // Baris yang sama berturut-turut (rekursi) diringkas jadi satu.
+        for (let i = 0; i < error.trace.length; ) {
+            const frame = error.trace[i];
+            let same = 1;
+
+            while (
+                i + same < error.trace.length &&
+                error.trace[i + same].name === frame.name &&
+                error.trace[i + same].line === frame.line
+            ) {
+                same++;
+            }
+
+            text += "\n  in function " + frame.name +
+                " (called from line " + frame.line + ")" +
+                (same > 1 ? " x" + same : "");
+
+            i += same;
+        }
+    }
+
+    return text;
+}
+
+function showResultWithError(result, error) {
+    output.textContent = "";
+    if (result) output.append(result, result.endsWith("\n") ? "\n" : "\n\n");
+
+    const message = document.createElement("span");
+    message.className = "error";
+    message.textContent = "CoreScript Error:\n" + describeError(error);
+    output.append(message);
+}
+
+function makeScope(parent) {
+    return { vars: Object.create(null), owners: new Map(), parent };
+}
+
+function findScope(scope, name) {
+    for (let s = scope; s; s = s.parent) {
+        if (name in s.vars) return s;
+    }
+    return null;
+}
+
+function lookupVariable(scope, name) {
+    const found = findScope(scope, name);
+
+    if (!found) throw new CoreScriptError("Unknown variable: " + name);
+
+    const value = found.vars[name];
+
+    if (value === undefined) {
+        throw new CoreScriptError("Variable has no value yet: " + name);
+    }
+
+    return value;
+}
+
+async function runCoreScript() {
+    if (running) return;
+
+    const lines = editor.value
+        .split(/\r?\n/)
+        .map(stripComment);
+
+    let result = "";
+
+    // 1. Baca program menjadi pohon. Kesalahan sintaks muncul di sini,
+    //    sebelum ada satu baris pun yang dijalankan.
+    let program;
+
+    try {
+        program = parseProgram(lines);
+    } catch (error) {
+        if (!(error instanceof CoreScriptError)) {
+            error = new CoreScriptError(error.message);
+        }
+        showResultWithError("", error);
+        status.textContent = "Program stopped.";
+        return;
+    }
+
+    const functions = program.functions;
+    const globalScope = makeScope(null);
+
+    let steps = 0;
+    let callDepth = 0;
+    let currentLine = 0;
+
+    function checkOutputSize() {
+        if (result.length > MAX_OUTPUT) {
+            throw new CoreScriptError(
+                "Output is too large (limit " + MAX_OUTPUT + " characters)"
+            );
+        }
+    }
+
+    function flushOutput() {
+        output.textContent = result;
+    }
+
+    function printText(text) {
+        text = String(text);
+
+        if (
+            result.length > 0 &&
+            !result.endsWith("\n") &&
+            !/\s$/.test(result) &&
+            text.length > 0 &&
+            !/^\s/.test(text)
+        ) {
+            result += " ";
+        }
+
+        result += text;
+        checkOutputSize();
+    }
+
+    async function yieldNow() {
+        flushOutput();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (stopRequested) throw new StopRequested();
+    }
+
+    // Beri napas ke browser tiap beberapa ribu langkah supaya tombol
+    // STOP tetap bisa ditekan dan output tampil sambil berjalan.
+    function tick() {
+        steps++;
+        if (steps % STEPS_PER_YIELD === 0) return yieldNow();
+        return undefined;
+    }
+
+    async function evalAst(node, scope) {
+        switch (node.k) {
+            case "lit":
+                return node.value;
+
+            case "var":
+                return lookupVariable(scope, node.name);
+
+            case "unary":
+                return applyUnary(
+                    node.op, await evalAst(node.operand, scope)
+                );
+
+            case "not": {
+                const operand = await evalAst(node.operand, scope);
+                requireBool(operand, "not");
+                return makeBool(!operand.value);
+            }
+
+            case "binary": {
+                const left = await evalAst(node.left, scope);
+                const right = await evalAst(node.right, scope);
+                return applyBinary(node.op, left, right);
+            }
+
+            case "call": {
+                const value = await invoke(node, scope);
+
+                if (value === undefined) {
+                    throw new CoreScriptError(
+                        "Function " + node.name + " did not return a value"
+                    );
+                }
+
+                return value;
+            }
+        }
+
+        throw new CoreScriptError("Unknown expression");
+    }
+
+    async function evalCondition(node, scope, line) {
+        try {
+            const value = await evalAst(node, scope);
+
+            if (value.type !== "bool") {
+                throw new CoreScriptError(
+                    "Condition must be True or False, but got " +
+                    typeName(value)
+                );
+            }
+
+            return value.value;
+        } catch (error) {
+            if (error instanceof CoreScriptError && error.line === undefined) {
+                error.line = line;
+            }
+            throw error;
+        }
+    }
+
+    async function runBuiltin(name, args) {
+        if (name === "input") {
+            if (args.length > 1) {
+                throw new CoreScriptError("input() takes at most 1 value");
+            }
+
+            if (args.length === 1) printText(formatValue(args[0]));
+
+            flushOutput();
+            const text = String(await readLine());
+
+            result += text + "\n";
+            checkOutputSize();
+            flushOutput();
+
+            return makeString(text);
+        }
+
+        if (args.length !== 1) {
+            throw new CoreScriptError(name + "() needs exactly 1 value");
+        }
+
+        switch (name) {
+            case "str":   return makeString(formatValue(args[0]));
+            case "int":   return toInt(args[0]);
+            default:      return toFloat(args[0]);
+        }
+    }
+
+    // Panggil built-in atau function buatan sendiri.
+    // Hasilnya undefined kalau function selesai tanpa nilai.
+    async function invoke(callNode, scope) {
+        const name = callNode.name;
+        const args = [];
+
+        for (const argument of callNode.args) {
+            args.push(await evalAst(argument, scope));
+        }
+
+        if (BUILTINS.has(name)) return runBuiltin(name, args);
+
+        const fn = functions.get(name);
+
+        if (!fn) throw new CoreScriptError("Unknown function: " + name);
+
+        if (args.length !== fn.params.length) {
+            const n = fn.params.length;
+            throw new CoreScriptError(
+                "Function " + name + " expects " + n + " argument" +
+                (n === 1 ? "" : "s") + ", but got " + args.length
+            );
+        }
+
+        if (callDepth >= MAX_CALL_DEPTH) {
+            throw new CoreScriptError(
+                "Too many nested function calls (is there endless recursion?)"
+            );
+        }
+
+        const callLine = currentLine;
+        const local = makeScope(globalScope);
+
+        fn.params.forEach((param, index) => {
+            local.vars[param] = args[index];
+        });
+
+        callDepth++;
+
+        try {
+            const signal = await executeBlock(fn.body, local);
+            return signal && signal.kind === "return"
+                ? signal.value
+                : undefined;
+        } catch (error) {
+            if (error instanceof CoreScriptError) {
+                if (!error.trace) error.trace = [];
+                error.trace.push({ name, line: callLine });
+            }
+            throw error;
+        } finally {
+            callDepth--;
+            currentLine = callLine;
+        }
+    }
+
+    // Menjalankan daftar pernyataan. Mengembalikan undefined, atau sinyal
+    // { kind: "break" } / { kind: "return", value } untuk keluar dari blok.
+    async function executeBlock(nodes, scope) {
+        for (const node of nodes) {
+            const signal = await executeNode(node, scope);
+            if (signal !== undefined) return signal;
+        }
+
+        return undefined;
+    }
+
+    // Satu putaran badan loop. Mengembalikan "break", sinyal return, atau undefined.
+    async function runLoopBody(node, scope) {
+        const wait = tick();
+        if (wait) await wait;
+
+        const signal = await executeBlock(node.body, scope);
+
+        if (signal === undefined) return undefined;
+        return signal.kind === "break" ? "break" : signal;
+    }
+
+    async function executeNode(node, scope) {
+        currentLine = node.line;
+
+        const wait = tick();
+        if (wait) await wait;
+
+        try {
+            switch (node.type) {
+                case "func":
+                    return undefined;
+
+                case "declare": {
+                    const name = node.name;
+
+                    if (name in scope.vars && scope.owners.get(name) !== node) {
+                        throw new CoreScriptError(
+                            "Variable already exists: " + name
+                        );
+                    }
+
+                    const value = node.expr === null
+                        ? undefined
+                        : await evalAst(node.expr, scope);
+
+                    scope.vars[name] = value;
+                    scope.owners.set(name, node);
+                    return undefined;
+                }
+
+                case "assign": {
+                    const target = findScope(scope, node.name);
+
+                    if (!target) {
+                        throw new CoreScriptError(
+                            "Variable not found: " + node.name
+                        );
+                    }
+
+                    const value = await evalAst(node.expr, scope);
+
+                    if (node.op === "=") {
+                        target.vars[node.name] = value;
+                        return undefined;
+                    }
+
+                    if (target.vars[node.name] === undefined) {
+                        throw new CoreScriptError(
+                            "Variable has no value yet: " + node.name
+                        );
+                    }
+
+                    target.vars[node.name] = arithmetic(
+                        node.op.slice(0, -1),
+                        target.vars[node.name],
+                        value
+                    );
+
+                    return undefined;
+                }
+
+                case "say": {
+                    let text = "";
+
+                    for (let a = 0; a < node.args.length; a++) {
+                        const value = formatValue(
+                            await evalAst(node.args[a], scope)
+                        );
+
+                        if (
+                            a > 0 &&
+                            !/\s$/.test(text) &&
+                            !/^\s/.test(value)
+                        ) {
+                            text += " ";
+                        }
+
+                        text += value;
+                    }
+
+                    printText(text);
+                    return undefined;
+                }
+
+                case "newline":
+                    result += "\n".repeat(node.count);
+                    checkOutputSize();
+                    return undefined;
+
+                case "if":
+                    for (const branch of node.branches) {
+                        if (
+                            branch.cond === null ||
+                            await evalCondition(branch.cond, scope, branch.line)
+                        ) {
+                            return await executeBlock(branch.body, scope);
+                        }
+                    }
+                    return undefined;
+
+                case "forever":
+                    for (;;) {
+                        const outcome = await runLoopBody(node, scope);
+                        if (outcome === "break") break;
+                        if (outcome !== undefined) return outcome;
+                    }
+                    return undefined;
+
+                case "foreverIf":
+                    while (await evalCondition(node.cond, scope, node.line)) {
+                        const outcome = await runLoopBody(node, scope);
+                        if (outcome === "break") break;
+                        if (outcome !== undefined) return outcome;
+                    }
+                    return undefined;
+
+                case "repeat": {
+                    const count = await evalAst(node.count, scope);
+
+                    if (count.type !== "int" || count.value < 0) {
+                        throw new CoreScriptError(
+                            "repeat needs a non-negative int, but got " +
+                            formatValue(count) + " (" + typeName(count) + ")"
+                        );
+                    }
+
+                    for (let k = 0; k < count.value; k++) {
+                        const outcome = await runLoopBody(node, scope);
+                        if (outcome === "break") break;
+                        if (outcome !== undefined) return outcome;
+                    }
+
+                    return undefined;
+                }
+
+                case "stop":
+                    return node.target === "loop"
+                        ? { kind: "break" }
+                        : { kind: "return", value: undefined };
+
+                case "return":
+                    return {
+                        kind: "return",
+                        value: node.expr === null
+                            ? undefined
+                            : await evalAst(node.expr, scope)
+                    };
+
+                case "call":
+                    await invoke(node.expr, scope);
+                    return undefined;
+            }
+
+            throw new CoreScriptError("Unknown statement");
+        } catch (error) {
+            if (error instanceof StopRequested) throw error;
+
+            if (error instanceof CoreScriptError) {
+                if (error.line === undefined) error.line = node.line;
+                throw error;
+            }
+
+            throw new CoreScriptError(
+                "Internal error: " + error.message, node.line
+            );
+        }
+    }
+
+    running = true;
+    stopRequested = false;
+    setRunningUI(true);
+    output.textContent = "";
+    status.textContent = "Running...";
+
+    try {
+        await executeBlock(program.body, globalScope);
+        flushOutput();
+        status.textContent = "Program finished successfully.";
+    } catch (error) {
+        if (error instanceof StopRequested) {
+            flushOutput();
+            status.textContent = "Program stopped by user.";
+        } else {
+            showResultWithError(
+                result,
+                error instanceof CoreScriptError
+                    ? error
+                    : new CoreScriptError(error.message)
+            );
+            status.textContent = "Program stopped.";
+        }
+    } finally {
+        running = false;
+        cancelInput = null;
+        setRunningUI(false);
+    }
+}
+
+runButton.addEventListener("click", runCoreScript);
+stopButton.addEventListener("click", stopProgram);
+</script>
+</body>
+</html>
