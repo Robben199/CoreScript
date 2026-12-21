@@ -12,7 +12,6 @@ Write code, build logic, and bring your ideas to life with CoreScript.
 | Component | Version |
 |---|---|
 | CoreScript Language | **v1.0** |
-| CoreScript IDE | **2.1** |
 | Development Status | Testing in progress |
 | Backend | Not required |
 
@@ -75,11 +74,11 @@ https://robben199.github.io/CoreScript
 
 CoreScript v1.0 has gone through three major IDE development stages:
 
-| Stage | IDE Version | Name |
+| Stage | Version | Name |
 |---|---|---|
-| Step 1 | Below 2.0 | Alpha |
-| Step 2 | 2.0 | Beta |
-| Current | 2.1 | Stable |
+| Step 1 | 1.0 | Alpha |
+| Step 2 | 1.0 | Beta |
+| Current | 1.0 | Stable |
 
 ## Future Development
 
